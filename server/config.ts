@@ -41,6 +41,11 @@ if (sessionSecret.length < 32) {
   if (dataSource === 'sheets' || isProduction) fail('SESSION_SECRET phải dài ít nhất 32 ký tự')
   sessionSecret = 'demo-only-secret-do-not-use-in-production-0123456789'
 }
+/** Khóa của link đăng nhập bí mật (/api/auth/gate/<khóa>). Trống = trang đăng nhập mở cho mọi người như trước. */
+const adminLoginKey = env.ADMIN_LOGIN_KEY?.trim() ?? ''
+if (adminLoginKey && !/^[A-Za-z0-9_-]{12,100}$/.test(adminLoginKey)) {
+  fail('ADMIN_LOGIN_KEY phải dài 12–100 ký tự, chỉ gồm chữ không dấu, số, "-" hoặc "_"')
+}
 if (dataSource === 'sheets' && users.size === 0) fail('Chưa cấu hình APP_USERS (xem README → Tài khoản đăng nhập)')
 
 const sizes = (env.SIZES ?? DEFAULT_SIZES.join(','))
@@ -116,6 +121,7 @@ export const config = {
   users,
   demoLogin,
   sessionSecret,
+  adminLoginKey,
   sessionDays: Number(env.SESSION_DAYS ?? 30),
   cookieSecure: env.COOKIE_SECURE ? env.COOKIE_SECURE === 'true' : isProduction,
   sheets: {

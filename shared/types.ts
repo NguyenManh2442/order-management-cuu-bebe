@@ -1,4 +1,4 @@
-import type { BatchStatus, CostBasis, CostCategory, ExpenseCategory, GroupStatus, OrderStatus } from './constants'
+import type { BatchStatus, CostBasis, CostCategory, ExpenseCategory, GroupStatus, OrderStatus, WholesaleStatus } from './constants'
 import type { GhnPublicConfig } from './ghn'
 
 /** Mọi mốc thời gian là chuỗi ISO 8601 (UTC). Mọi số tiền là số nguyên VND. */
@@ -62,6 +62,12 @@ export interface Order {
   batch_id: string
   /** Lần in nhãn GHN gần nhất ('' = chưa in, hoặc đã bỏ đánh dấu để in lại). */
   printed_at: string
+  /** '' = đơn shop nhập, 'wholesale' = khách sỉ tự đặt qua link (không gửi GHN). */
+  source: string
+  /** Mã lần đặt của khách sỉ (SI261204-01): một lần đặt nhiều mẫu tách thành nhiều đơn cùng mã. */
+  request_code: string
+  /** Ngày khách mong muốn nhận / trả hàng (YYYY-MM-DD), '' = không yêu cầu. */
+  desired_date: string
   created_at: string
   updated_at: string
 }
@@ -241,4 +247,87 @@ export interface BulkStatusResult {
   updated: number
   /** Đơn không đổi được: mã đơn + lý do. */
   skipped: { id: string; order_code: string; reason: string }[]
+}
+
+/** Giá sỉ riêng của một khách cho một nhóm (mẫu) được phép đặt. */
+export interface WholesalePrice {
+  group_id: string
+  price: number
+}
+
+/** Tài khoản khách sỉ (sheet WholesaleAccounts). PIN lưu dạng băm (để kiểm tra) và dạng mã hóa (để shop xem lại). */
+export interface WholesaleAccount {
+  id: string
+  customer_id: string
+  /** Mã bí mật trong link /si/<token>. */
+  token: string
+  pin_hash: string
+  /** PIN mã hóa AES-GCM bằng khóa từ SESSION_SECRET; chỉ server giải mã. */
+  pin_enc: string
+  /** JSON WholesalePrice[]: các nhóm được đặt và giá riêng. */
+  prices_json: string
+  status: WholesaleStatus
+  /** Tăng khi đổi PIN / đổi link: mọi máy đang đăng nhập phải đăng nhập lại. */
+  session_version: number
+  note: string
+  created_at: string
+  updated_at: string
+}
+
+/** Khách sỉ cho màn quản lý của shop (không có mã băm PIN). */
+export interface WholesaleAccountView extends Omit<WholesaleAccount, 'pin_hash' | 'pin_enc' | 'prices_json'> {
+  /** PIN hiện tại; '' nếu không xem lại được (khách tạo trước khi có tính năng, hoặc đã đổi SESSION_SECRET). */
+  pin: string
+  customer: Customer
+  prices: (WholesalePrice & { group_name: string; group_status: GroupStatus })[]
+  /** Số lần đặt và lần đặt gần nhất. */
+  request_count: number
+  last_request_at: string
+}
+
+/** Một mẫu khách sỉ được đặt, kèm giá riêng của khách. */
+export interface WholesaleGroupOption {
+  id: string
+  name: string
+  product_name: string
+  description: string
+  price: number
+}
+
+/** Dữ liệu trang đặt hàng của khách sỉ (sau khi nhập đúng PIN). */
+export interface WholesalePortal {
+  customer_name: string
+  phone: string
+  address: string
+  status: WholesaleStatus
+  sizes: string[]
+  groups: WholesaleGroupOption[]
+}
+
+/** Một mẫu trong một lần đặt của khách sỉ (= một đơn của shop). */
+export interface WholesaleRequestLine {
+  order_id: string
+  order_code: string
+  group_id: string
+  group_name: string
+  status: OrderStatus
+  unit_price: number
+  sizes: { size: string; quantity: number }[]
+  total_quantity: number
+  total_amount: number
+}
+
+/** Một lần đặt của khách sỉ, như khách thấy trong "Đơn của tôi". */
+export interface WholesaleRequest {
+  code: string
+  created_at: string
+  /** Lần sửa gần nhất của cả lần đặt — gửi lại khi sửa để phát hiện shop vừa đổi. */
+  updated_at: string
+  desired_date: string
+  note: string
+  /** Còn sửa / hủy được: mọi mẫu đều đang "Chờ xác nhận". */
+  editable: boolean
+  lines: WholesaleRequestLine[]
+  total_quantity: number
+  total_amount: number
 }

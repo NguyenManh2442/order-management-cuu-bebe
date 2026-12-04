@@ -2,6 +2,7 @@ import { CheckCheck, ListChecks, Pencil, Plus, Printer, RotateCcw, Trash2, Truck
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
+import { WHOLESALE_SOURCE } from '@shared/constants'
 import { isActiveShipment } from '@shared/ghn'
 import { normalizeSize } from '@shared/phone'
 import { sortSizes } from '@shared/stats'
@@ -42,7 +43,7 @@ export function BatchDetailPage() {
     return {
       all: orders,
       // Đơn còn hiệu lực chưa có vận đơn: cần tạo vận đơn GHN.
-      noship: live.filter((o) => !isActiveShipment(o)),
+      noship: live.filter((o) => !isActiveShipment(o) && o.source !== WHOLESALE_SOURCE),
       // Có nhãn nhưng chưa in: việc cần làm tiếp theo.
       unprinted: shipped.filter((o) => !o.printed_at),
       printed: orders.filter((o) => o.printed_at),
@@ -121,7 +122,7 @@ export function BatchDetailPage() {
         {groups.all.length > 0 && (
           <section className="grid gap-3 rounded-xl border bg-card p-4 shadow-xs">
             <div className="grid gap-3 sm:grid-cols-2">
-              <Progress label="Đã có vận đơn GHN" done={groups.shipped.length} total={groups.live.length} tone="orange" />
+              <Progress label="Đã có vận đơn GHN" done={groups.shipped.length} total={groups.shipped.length + groups.noship.length} tone="orange" />
               <Progress label="Đã in nhãn" done={groups.shipped.length - groups.unprinted.length} total={groups.shipped.length} tone="violet" />
             </div>
             {sizeTotals.length > 0 && (

@@ -18,6 +18,7 @@ export function LoginPage() {
   const form = useForm<LoginInput>({ resolver: zodResolver(loginInputSchema), defaultValues: { username: '', password: '' } })
 
   if (me) return <Navigate to={next} replace />
+  if (hints && !hints.login_open) return <HiddenPage />
 
   const onSubmit = form.handleSubmit((values) =>
     login.mutate(values, { onSuccess: () => navigate(next, { replace: true }) }),
@@ -55,6 +56,21 @@ export function LoginPage() {
             Chế độ demo: đăng nhập bằng <b>demo</b> / <b>demo</b>
           </p>
         )}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Máy chưa mở link đăng nhập bí mật (ADMIN_LOGIN_KEY): chỉ hiện trang trống, không có form,
+ * để khách xóa đường dẫn trên URL không biết có trang quản trị.
+ */
+export function HiddenPage() {
+  return (
+    <div className="flex min-h-dvh items-center justify-center px-4 py-10 text-center">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">Đơn Hàng Nhà Cừu</h1>
+        <p className="mt-2 text-sm text-muted-foreground">Trang này không tồn tại. Hãy mở đúng đường link shop đã gửi cho bạn.</p>
       </div>
     </div>
   )

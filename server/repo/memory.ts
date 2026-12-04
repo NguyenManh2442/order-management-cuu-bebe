@@ -5,7 +5,7 @@ export class MemoryStore implements DataStore {
   private data: Snapshot
 
   constructor(seed?: Partial<Snapshot>) {
-    this.data = structuredClone({ customers: [], groups: [], orders: [], items: [], costs: [], expenses: [], batches: [], ...seed })
+    this.data = structuredClone({ customers: [], groups: [], orders: [], items: [], costs: [], expenses: [], batches: [], wholesale: [], ...seed })
   }
 
   async snapshot(): Promise<Snapshot> {

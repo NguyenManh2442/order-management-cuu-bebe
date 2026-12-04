@@ -1,6 +1,8 @@
 import type { OrderStatus } from '../../shared/constants'
 import { summarizeItems } from '../../shared/stats'
-import type { Customer, Expense, GroupCost, Order, OrderGroup, OrderItem } from '../../shared/types'
+import { sealPin } from '../pin-box'
+import type { Customer, Expense, GroupCost, Order, OrderGroup, OrderItem, WholesaleAccount } from '../../shared/types'
+import { hashPassword } from '../password'
 import { EMPTY_GHN_FIELDS } from '../service'
 import type { Snapshot } from './types'
 
@@ -98,6 +100,9 @@ export function createDemoSnapshot(sizes: string[]): Snapshot {
         public_token: '',
         delivered_at: deliveredAt,
         batch_id: '',
+        source: '',
+        request_code: '',
+        desired_date: '',
         created_at: t,
         updated_at: deliveredAt || t,
       })
@@ -151,5 +156,24 @@ export function createDemoSnapshot(sizes: string[]): Snapshot {
     const t = daysAgo(ago)
     return { id: id('x'), date: t.slice(0, 10), category, name, amount, note: '', created_at: t, updated_at: t }
   })
-  return { customers, groups, orders, items, costs, expenses, batches: [] }
+  // Khách sỉ mẫu: mở /si/demo-si, mã PIN 123456. Giá sỉ = 70% giá lẻ của các nhóm đang mở.
+  const wholesaleAt = daysAgo(10)
+  const wholesale: WholesaleAccount[] = [
+    {
+      id: id('w'),
+      customer_id: customers[0].id,
+      token: 'demo-si',
+      pin_hash: hashPassword('123456'),
+      pin_enc: sealPin('123456'),
+      prices_json: JSON.stringify(
+        groups.filter((g) => g.status === 'open').map((g) => ({ group_id: g.id, price: Math.round((g.default_unit_price * 0.7) / 1000) * 1000 })),
+      ),
+      status: 'open',
+      session_version: 1,
+      note: 'Khách sỉ mẫu',
+      created_at: wholesaleAt,
+      updated_at: wholesaleAt,
+    },
+  ]
+  return { customers, groups, orders, items, costs, expenses, batches: [], wholesale }
 }

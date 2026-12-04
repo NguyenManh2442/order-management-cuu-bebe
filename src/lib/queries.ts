@@ -12,6 +12,7 @@ import type {
   GroupInput,
   LoginInput,
   OrderInput,
+  WholesaleAccountInput,
 } from '@shared/schemas'
 import type {
   AppConfig,
@@ -32,6 +33,7 @@ import type {
   OrderView,
   PublicOrderView,
   SessionUser,
+  WholesaleAccountView,
 } from '@shared/types'
 import type { OrderStatus } from '@shared/constants'
 import { api } from './api'
@@ -48,6 +50,8 @@ export const keys = {
   phone: (phone: string) => ['customers', 'lookup', phone] as const,
   expenses: ['expenses'] as const,
   batches: ['batches'] as const,
+  wholesale: ['wholesale'] as const,
+  wholesaleOne: (id: string) => ['wholesale', id] as const,
   batch: (id: string) => ['batches', id] as const,
   ghnSettings: ['ghn', 'settings'] as const,
   ghnProvinces: ['ghn', 'provinces'] as const,
@@ -61,7 +65,7 @@ export const useMe = () =>
   useQuery({ queryKey: keys.me, queryFn: () => api.get<SessionUser>('/auth/me').catch(() => null), staleTime: Infinity })
 
 export const useLoginHints = () =>
-  useQuery({ queryKey: ['hints'], queryFn: () => api.get<{ demo_login: boolean }>('/auth/hints'), staleTime: Infinity })
+  useQuery({ queryKey: ['hints'], queryFn: () => api.get<{ login_open: boolean; demo_login: boolean }>('/auth/hints'), staleTime: Infinity })
 
 export const useConfig = () =>
   useQuery({ queryKey: keys.config, queryFn: () => api.get<AppConfig>('/config'), staleTime: Infinity })
@@ -417,5 +421,70 @@ export function useDeleteOrder() {
     mutationFn: (order: Pick<Order, 'id' | 'updated_at'>) =>
       api.del(`/orders/${order.id}?expected_updated_at=${encodeURIComponent(order.updated_at)}`),
     onSuccess: invalidate,
+  })
+}
+
+// ---------- Khách sỉ (shop quản lý) ----------
+
+export const useWholesaleAccounts = () =>
+  useQuery({ queryKey: keys.wholesale, queryFn: () => api.get<WholesaleAccountView[]>('/wholesale') })
+
+export const useWholesaleAccount = (id: string | undefined) =>
+  useQuery({ queryKey: keys.wholesaleOne(id ?? ''), queryFn: () => api.get<WholesaleAccountView>(`/wholesale/${id}`), enabled: !!id })
+
+/** Lưu khách sỉ cũng có thể tạo / sửa thông tin khách hàng. */
+function useInvalidateWholesale() {
+  const qc = useQueryClient()
+  return () => Promise.all([qc.invalidateQueries({ queryKey: keys.wholesale }), qc.invalidateQueries({ queryKey: keys.customers })])
+}
+
+export function useCreateWholesale() {
+  const invalidate = useInvalidateWholesale()
+  return useMutation({
+    mutationFn: (input: WholesaleAccountInput) => api.post<{ account: WholesaleAccountView; pin: string }>('/wholesale', input),
+    onSuccess: invalidate,
+  })
+}
+
+export function useUpdateWholesale(id: string) {
+  const invalidate = useInvalidateWholesale()
+  return useMutation({
+    mutationFn: (input: WholesaleAccountInput) => api.put<WholesaleAccountView>(`/wholesale/${id}`, input),
+    onSuccess: invalidate,
+  })
+}
+
+export function useDeleteWholesale() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.del(`/wholesale/${id}`),
+    onSuccess: (_d, id) => {
+      qc.removeQueries({ queryKey: keys.wholesaleOne(id) })
+      return qc.invalidateQueries({ queryKey: keys.wholesale })
+    },
+  })
+}
+
+export function useResetWholesalePin(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (pin: string) => api.post<{ pin: string }>(`/wholesale/${id}/pin`, { pin }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.wholesale }),
+  })
+}
+
+export function useResetWholesaleLink(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => api.post<WholesaleAccountView>(`/wholesale/${id}/link`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.wholesale }),
+  })
+}
+
+export function useWholesaleStatusAll() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (status: 'open' | 'closed') => api.post<{ changed: number }>('/wholesale/status', { status }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.wholesale }),
   })
 }

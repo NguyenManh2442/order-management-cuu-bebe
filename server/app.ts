@@ -11,6 +11,7 @@ import { SheetsStore, createSheetsClient } from './repo/sheets'
 import type { DataStore } from './repo/types'
 import { createApiRouter } from './routes'
 import { OrderService } from './service'
+import { WholesaleService } from './wholesale'
 
 /**
  * Tạo app Express (API + tùy chọn phục vụ giao diện). Dùng chung cho máy chủ thường (server/index.ts)
@@ -23,6 +24,7 @@ export function createApp(opts: { serveStatic: boolean }) {
       : new MemoryStore(createDemoSnapshot(config.sizes))
   const writeLock = new Mutex()
   const service = new OrderService(store, config.sizes, undefined, writeLock)
+  const wholesale = new WholesaleService(store, config.sizes, undefined, writeLock)
   const ghn = new GhnRuntime({
     store,
     lock: writeLock,
@@ -56,7 +58,7 @@ export function createApp(opts: { serveStatic: boolean }) {
     res.setHeader('Cache-Control', 'no-store')
     next()
   })
-  app.use('/api', createApiRouter(service, ghn))
+  app.use('/api', createApiRouter(service, ghn, wholesale))
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Không tìm thấy API' })
   })
