@@ -10,6 +10,7 @@ import {
   type GhnPlace,
   type GhnQuote,
 } from '../../shared/ghn'
+import { WHOLESALE_SOURCE } from '../../shared/constants'
 import type { GhnDraft, GhnShipmentInput } from '../../shared/schemas'
 import { withDeliveredAt } from '../../shared/finance'
 import { amountDue } from '../../shared/stats'
@@ -228,6 +229,7 @@ export class ShippingService {
       if (order.customer_id !== main.customer_id) throw new AppError(400, `Đơn ${code} không cùng khách hàng, không gửi chung được.`)
       if (isActiveShipment(order)) throw new AppError(409, `Đơn ${code} đã có vận đơn GHN ${order.ghn_order_code}.`)
       if (!SHIPPABLE_STATUSES.includes(order.status)) throw new AppError(400, `Đơn ${code} không còn ở giai đoạn chuẩn bị hàng.`)
+      if (order.source === WHOLESALE_SOURCE) throw new AppError(400, `Đơn ${code} là đơn khách sỉ, không gửi qua GHN.`)
       if (checkVersion && expected_updated_at && expected_updated_at !== order.updated_at) {
         throw new AppError(409, `Đơn gửi kèm ${code} vừa được sửa — tải lại trang rồi thử lại.`)
       }
@@ -300,6 +302,7 @@ export class ShippingService {
         throw new AppError(409, `Đơn đã có vận đơn GHN ${order.ghn_order_code}. Hủy vận đơn cũ trước khi tạo mới.`)
       }
       if (order.status === 'cancelled') throw new AppError(400, 'Đơn đã hủy, không thể gửi giao hàng.')
+      if (order.source === WHOLESALE_SOURCE) throw new AppError(400, 'Đơn khách sỉ không gửi qua GHN.')
       const bundle = this.loadBundle(snap, order, input, true)
       // COD là tổng cả gói; mỗi đơn gửi kèm thu đúng phần còn phải thu của nó, phần còn lại thuộc đơn chính.
       const bundleDue = bundle.reduce((sum, b) => sum + amountDue(b.order), 0)

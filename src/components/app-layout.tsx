@@ -1,4 +1,4 @@
-import { Boxes, ChartColumn, ClipboardList, Layers, LogOut, Plus, Truck, Users, Wallet } from 'lucide-react'
+import { Boxes, ChartColumn, ClipboardList, Store, Layers, LogOut, Plus, Truck, Users, Wallet } from 'lucide-react'
 import { NavLink, Outlet, useLocation, useMatch } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { useConfig, useLogout, useMe } from '@/lib/queries'
@@ -11,13 +11,15 @@ const NAV = [
   { to: '/reports', label: 'Báo cáo', short: 'Báo cáo', icon: ChartColumn },
 ]
 /**
- * Thanh bên (máy tính) có thêm Lô xuất và Thu chi; điện thoại vào Lô xuất từ trang Đơn hàng,
- * Thu chi từ trang Báo cáo, vì thanh dưới đã đủ 5 ô.
+ * Thanh bên (máy tính) có thêm Lô xuất, Khách sỉ và Thu chi; điện thoại vào Lô xuất từ trang Đơn hàng,
+ * Khách sỉ từ trang Khách hàng, Thu chi từ trang Báo cáo, vì thanh dưới đã đủ 5 ô.
  */
 const SIDEBAR = [
   ...NAV.slice(0, 2),
   { to: '/batches', label: 'Lô xuất', short: 'Lô xuất', icon: Boxes },
-  ...NAV.slice(2),
+  NAV[2],
+  { to: '/wholesale', label: 'Khách sỉ', short: 'Khách sỉ', icon: Store },
+  ...NAV.slice(3),
   { to: '/finance', label: 'Thu chi', short: 'Thu chi', icon: Wallet },
 ]
 

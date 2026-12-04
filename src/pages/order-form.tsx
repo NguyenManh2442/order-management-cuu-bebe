@@ -35,6 +35,7 @@ function defaultsForCreate(groups: GroupWithStats[], groupParam: string | null, 
     status: 'pending',
     note: '',
     paid_amount: 0,
+    desired_date: '',
   }
 }
 
@@ -53,6 +54,7 @@ function valuesFromOrder(o: OrderView): OrderInput {
     status: o.status,
     note: o.note,
     paid_amount: o.paid_amount,
+    desired_date: o.desired_date,
     expected_updated_at: o.updated_at,
   }
 }
@@ -69,7 +71,7 @@ export function OrderFormPage() {
 
   const form = useForm<OrderInput>({
     resolver: zodResolver(orderInputSchema),
-    defaultValues: { group_id: '', customer: emptyCustomer, items: [{ size: '', quantity: 1, unit_price: 0 }], status: 'pending', note: '', paid_amount: 0 },
+    defaultValues: { group_id: '', customer: emptyCustomer, items: [{ size: '', quantity: 1, unit_price: 0 }], status: 'pending', note: '', paid_amount: 0, desired_date: '' },
   })
   const { errors, isDirty } = form.formState
   const items = useFieldArray({ control: form.control, name: 'items' })
@@ -321,6 +323,9 @@ export function OrderFormPage() {
               {...form.register('note')}
             />
             {errors.note && <p className="mt-1 text-sm text-destructive">{errors.note.message}</p>}
+            <Field label="Ngày khách muốn nhận hàng" htmlFor="desired_date" error={errors.desired_date?.message} className="mt-3 sm:max-w-xs">
+              <Input id="desired_date" type="date" aria-invalid={!!errors.desired_date} {...form.register('desired_date')} />
+            </Field>
           </FormSection>
         </div>
       </div>

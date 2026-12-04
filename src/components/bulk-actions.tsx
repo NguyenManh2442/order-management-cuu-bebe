@@ -3,7 +3,7 @@ import { ChevronDown, PackageMinus, PackagePlus, Printer, Truck, X } from 'lucid
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
-import { ORDER_STATUS_LABELS, type OrderStatus } from '@shared/constants'
+import { ORDER_STATUS_LABELS, WHOLESALE_SOURCE, type OrderStatus } from '@shared/constants'
 import { isActiveShipment, SHIPPABLE_STATUSES } from '@shared/ghn'
 import { normalizeSize } from '@shared/phone'
 import { sortSizes } from '@shared/stats'
@@ -322,7 +322,8 @@ export function BulkGhnDialog({ orders, onClose }: { orders: OrderView[]; onClos
     const ready: { order: OrderView; input: ReturnType<typeof bulkShipmentInput> & { ok: true } }[] = []
     const skipped: { order: OrderView; reason: string }[] = []
     for (const o of orders) {
-      if (isActiveShipment(o)) skipped.push({ order: o, reason: `Đã có vận đơn ${o.ghn_order_code}` })
+      if (o.source === WHOLESALE_SOURCE) skipped.push({ order: o, reason: 'Đơn khách sỉ, không gửi GHN' })
+      else if (isActiveShipment(o)) skipped.push({ order: o, reason: `Đã có vận đơn ${o.ghn_order_code}` })
       else if (!SHIPPABLE_STATUSES.includes(o.status)) skipped.push({ order: o, reason: `Đơn đang "${ORDER_STATUS_LABELS[o.status]}"` })
       else if (!config?.ghn) skipped.push({ order: o, reason: 'Chưa thiết lập GHN' })
       else {

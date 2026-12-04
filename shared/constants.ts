@@ -27,7 +27,8 @@ export const GROUP_STATUS_LABELS: Record<GroupStatus, string> = {
   closed: 'Đã đóng',
 }
 
-export const DEFAULT_SIZES = ['S', 'M', 'L', 'XL']
+/** Size mặc định (khi không đặt biến SIZES): số 0 → 7. */
+export const DEFAULT_SIZES = ['0', '1', '2', '3', '4', '5', '6', '7']
 
 export const MAX_ITEMS_PER_ORDER = 20
 
@@ -52,6 +53,22 @@ export const COST_BASIS_LABELS: Record<CostBasis, string> = {
 /** Lô xuất: một đợt soạn / tạo vận đơn / in nhãn / giao cho GHN. */
 export const BATCH_STATUSES = ['open', 'done'] as const
 export type BatchStatus = (typeof BATCH_STATUSES)[number]
+
+/**
+ * Khách sỉ: open = đặt hàng được; closed = shop tạm đóng nhận đơn (khách vẫn xem / hủy đơn được);
+ * locked = khóa hẳn, không vào được link.
+ */
+export const WHOLESALE_STATUSES = ['open', 'closed', 'locked'] as const
+export type WholesaleStatus = (typeof WHOLESALE_STATUSES)[number]
+
+export const WHOLESALE_STATUS_LABELS: Record<WholesaleStatus, string> = {
+  open: 'Đang nhận đơn',
+  closed: 'Đóng đặt hàng',
+  locked: 'Đã khóa',
+}
+
+/** Nguồn đơn: '' = shop tự nhập (đơn lẻ), 'wholesale' = khách sỉ tự đặt qua link. */
+export const WHOLESALE_SOURCE = 'wholesale'
 
 export const BATCH_STATUS_LABELS: Record<BatchStatus, string> = {
   open: 'Đang xuất',

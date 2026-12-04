@@ -1,4 +1,4 @@
-import type { Batch, Customer, Expense, GroupCost, Order, OrderGroup, OrderItem } from '../../shared/types'
+import type { Batch, Customer, Expense, GroupCost, Order, OrderGroup, OrderItem, WholesaleAccount } from '../../shared/types'
 
 export interface Snapshot {
   customers: Customer[]
@@ -8,6 +8,7 @@ export interface Snapshot {
   costs: GroupCost[]
   expenses: Expense[]
   batches: Batch[]
+  wholesale: WholesaleAccount[]
 }
 
 export type TableName = keyof Snapshot

@@ -21,21 +21,37 @@ import {
   orderInputSchema,
   orderStatusInputSchema,
   publicLinkInputSchema,
+  wholesaleAccountInputSchema,
+  wholesaleBulkStatusInputSchema,
+  wholesaleLoginInputSchema,
+  wholesalePinInputSchema,
+  wholesaleRequestInputSchema,
 } from '../shared/schemas'
 import type { AppConfig } from '../shared/types'
 import {
   checkCredentials,
+  clearPinFails,
   clearSession,
+  clearWholesaleSession,
   getSessionUser,
+  getWholesaleSession,
+  loginGateOpen,
   loginRateLimited,
+  pinIpLimited,
+  pinLocked,
+  recordPinFail,
   requireAuth,
   resetLoginAttempts,
+  resetPinIpAttempts,
+  setLoginGate,
   setSession,
+  setWholesaleSession,
 } from './auth'
 import { config } from './config'
 import { AppError } from './errors'
 import type { GhnRuntime } from './ghn/settings'
 import type { OrderService } from './service'
+import type { WholesaleService } from './wholesale'
 
 function parse<T>(schema: ZodType<T>, body: unknown): T {
   const result = schema.safeParse(body)
@@ -76,7 +92,10 @@ function sameSecret(actual: string | undefined, expected: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b)
 }
 
-export function createApiRouter(service: OrderService, ghnRuntime: GhnRuntime): Router {
+/** Mã trong link khách sỉ: ký tự base64url. */
+const WS_TOKEN_RE = /^[A-Za-z0-9_-]{4,64}$/
+
+export function createApiRouter(service: OrderService, ghnRuntime: GhnRuntime, wholesale: WholesaleService): Router {
   const api = Router()
 
   /**
@@ -93,7 +112,21 @@ export function createApiRouter(service: OrderService, ghnRuntime: GhnRuntime): 
     res.json({ ok: true, matched })
   })
 
+  /** Link đăng nhập bí mật của shop: ghi cookie "mở cổng" rồi chuyển sang trang đăng nhập. Sai khóa trả 404 như API không tồn tại. */
+  api.get('/auth/gate/:key', (req, res) => {
+    const ip = req.ip ?? 'unknown'
+    if (!config.adminLoginKey || !sameSecret(param(req, 'key'), config.adminLoginKey)) {
+      loginRateLimited(ip)
+      throw new AppError(404, 'Không tìm thấy API')
+    }
+    setLoginGate(res)
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow')
+    res.redirect(302, '/login')
+  })
+
   api.post('/auth/login', (req, res) => {
+    // Máy chưa mở link đăng nhập bí mật: giả như không có API này.
+    if (!loginGateOpen(req)) throw new AppError(404, 'Không tìm thấy API')
     const ip = req.ip ?? 'unknown'
     if (loginRateLimited(ip)) throw new AppError(429, 'Đăng nhập sai quá nhiều lần, thử lại sau 15 phút.')
     const { username, password } = parse(loginInputSchema, req.body)
@@ -124,9 +157,66 @@ export function createApiRouter(service: OrderService, ghnRuntime: GhnRuntime): 
     res.json(await service.getPublicOrder(param(req, 'token')))
   })
 
+  // ---------- Trang đặt hàng của khách sỉ: /si/<token> + mã PIN, không dùng phiên của shop ----------
+
+  api.use('/ws', (req, res, next) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow')
+    if (publicRateLimited(req.ip ?? 'unknown')) throw new AppError(429, 'Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút.')
+    if (req.method !== 'GET' && req.get('X-Requested-With') !== 'fetch') throw new AppError(403, 'Yêu cầu không hợp lệ')
+    next()
+  })
+  const wsToken = (req: Request) => {
+    const token = param(req, 'token')
+    if (!WS_TOKEN_RE.test(token)) throw new AppError(404, 'Không tìm thấy link đặt hàng')
+    return token
+  }
+  const wsAccount = (req: Request) => wholesale.session(wsToken(req), getWholesaleSession(req))
+
+  api.post('/ws/:token/login', async (req, res) => {
+    const token = wsToken(req)
+    const ip = req.ip ?? 'unknown'
+    if (pinLocked(token) || pinIpLimited(ip)) throw new AppError(429, 'Nhập sai mã PIN quá nhiều lần, thử lại sau 15 phút.')
+    const { pin } = parse(wholesaleLoginInputSchema, req.body)
+    let session: { accountId: string; version: number }
+    try {
+      session = await wholesale.login(token, pin)
+    } catch (err) {
+      if (err instanceof AppError && err.status === 401) recordPinFail(token)
+      throw err
+    }
+    clearPinFails(token)
+    resetPinIpAttempts(ip)
+    setWholesaleSession(res, session.accountId, session.version)
+    res.json({ ok: true })
+  })
+  api.post('/ws/:token/logout', (_req, res) => {
+    clearWholesaleSession(res)
+    res.json({ ok: true })
+  })
+  api.get('/ws/:token/portal', async (req, res) => {
+    res.json(await wholesale.portal(await wsAccount(req)))
+  })
+  api.get('/ws/:token/requests', async (req, res) => {
+    res.json(await wholesale.listRequests(await wsAccount(req)))
+  })
+  api.post('/ws/:token/requests', async (req, res) => {
+    const account = await wsAccount(req)
+    res.status(201).json(await wholesale.createRequest(account, parse(wholesaleRequestInputSchema, req.body)))
+  })
+  api.put('/ws/:token/requests/:code', async (req, res) => {
+    const account = await wsAccount(req)
+    res.json(await wholesale.updateRequest(account, param(req, 'code'), parse(wholesaleRequestInputSchema, req.body)))
+  })
+  api.post('/ws/:token/requests/:code/cancel', async (req, res) => {
+    const account = await wsAccount(req)
+    const expected = typeof req.body?.expected_updated_at === 'string' ? req.body.expected_updated_at : undefined
+    res.json(await wholesale.cancelRequest(account, param(req, 'code'), expected))
+  })
+
   /** Thông tin công khai cho màn đăng nhập (không chứa bí mật). */
-  api.get('/auth/hints', (_req, res) => {
-    res.json({ demo_login: config.demoLogin })
+  api.get('/auth/hints', (req, res) => {
+    const open = loginGateOpen(req)
+    res.json({ login_open: open, demo_login: open && config.demoLogin })
   })
 
   api.use(requireAuth)
@@ -239,6 +329,33 @@ export function createApiRouter(service: OrderService, ghnRuntime: GhnRuntime): 
   api.post('/batches/:id/orders', async (req, res) => {
     res.json(await service.setBatchOrders(param(req, 'id'), parse(batchOrdersInputSchema, req.body)))
   })
+  // ---------- Khách sỉ (shop quản lý) ----------
+  api.get('/wholesale', async (_req, res) => {
+    res.json(await wholesale.listAccounts())
+  })
+  api.post('/wholesale', async (req, res) => {
+    res.status(201).json(await wholesale.createAccount(parse(wholesaleAccountInputSchema, req.body)))
+  })
+  api.post('/wholesale/status', async (req, res) => {
+    res.json(await wholesale.setStatusAll(parse(wholesaleBulkStatusInputSchema, req.body).status))
+  })
+  api.get('/wholesale/:id', async (req, res) => {
+    res.json(await wholesale.getAccount(param(req, 'id')))
+  })
+  api.put('/wholesale/:id', async (req, res) => {
+    res.json(await wholesale.updateAccount(param(req, 'id'), parse(wholesaleAccountInputSchema, req.body)))
+  })
+  api.delete('/wholesale/:id', async (req, res) => {
+    await wholesale.deleteAccount(param(req, 'id'))
+    res.status(204).end()
+  })
+  api.post('/wholesale/:id/pin', async (req, res) => {
+    res.json(await wholesale.resetPin(param(req, 'id'), parse(wholesalePinInputSchema, req.body).pin))
+  })
+  api.post('/wholesale/:id/link', async (req, res) => {
+    res.json(await wholesale.resetLink(param(req, 'id')))
+  })
+
   api.post('/orders/printed', async (req, res) => {
     const { order_ids, printed } = parse(printedInputSchema, req.body)
     res.json(await service.setPrinted(order_ids, printed))

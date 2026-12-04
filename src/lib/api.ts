@@ -30,7 +30,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   if (res.status === 204) return undefined as T
   const data = await res.json().catch(() => null)
   if (!res.ok) {
-    if (res.status === 401 && !path.startsWith('/auth/')) onUnauthorized?.()
+    // Trang khách sỉ (/ws/…) tự xử lý 401 bằng màn nhập PIN, không chuyển sang đăng nhập của shop.
+    if (res.status === 401 && !path.startsWith('/auth/') && !path.startsWith('/ws/')) onUnauthorized?.()
     throw new ApiError(res.status, data?.error ?? `Lỗi máy chủ (${res.status})`)
   }
   return data as T

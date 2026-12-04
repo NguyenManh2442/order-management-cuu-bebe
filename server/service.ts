@@ -49,7 +49,7 @@ export function nextOrderCode(existing: Iterable<string>, now: Date): string {
 }
 
 /** Mã theo ngày (giờ Việt Nam): DH261123-001, LX261123-01… */
-function nextDailyCode(letters: string, pad: number, existing: Iterable<string>, now: Date): string {
+export function nextDailyCode(letters: string, pad: number, existing: Iterable<string>, now: Date): string {
   const ymd = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Ho_Chi_Minh',
     year: '2-digit',
@@ -504,6 +504,9 @@ export class OrderService {
         public_token: '',
         delivered_at: input.status === 'delivered' ? now : '',
         batch_id: '',
+        source: '',
+        request_code: '',
+        desired_date: input.desired_date ?? '',
         created_at: now,
         updated_at: now,
       }
@@ -547,6 +550,7 @@ export class OrderService {
           paid_amount: paid,
           status: input.status,
           note: input.note.trim(),
+          desired_date: input.desired_date ?? current.desired_date,
           updated_at: now,
         },
         now,
@@ -654,6 +658,9 @@ export class OrderService {
       const current = snap.customers.find((c) => c.id === id)
       if (!current) throw notFound('khách hàng')
       assertFresh(current.updated_at, expectedUpdatedAt, 'Khách hàng')
+      if (snap.wholesale.some((w) => w.customer_id === id)) {
+        throw new AppError(409, 'Khách đang là khách sỉ. Xóa khách sỉ trước rồi mới xóa được khách.')
+      }
       const orderCount = snap.orders.filter((o) => o.customer_id === id).length
       if (orderCount > 0) {
         throw new AppError(409, `Khách còn ${orderCount} đơn hàng. Xóa các đơn đó trước rồi mới xóa được khách.`)
@@ -662,40 +669,44 @@ export class OrderService {
     })
   }
 
-  /** Tìm khách theo SĐT đã chuẩn hóa; có thì cập nhật thông tin mới, chưa có thì tạo. */
-  private async upsertCustomer(snap: Snapshot, input: CustomerInput, now: string): Promise<Customer> {
-    const phone = normalizePhone(input.phone)
-    const fields = {
-      name: input.name.trim(),
-      phone,
-      facebook_url: normalizeUrl(input.facebook_url),
-      address: input.address.trim(),
-    }
-    const existing = snap.customers.find((c) => c.phone === phone)
-    if (!existing) {
-      const customer: Customer = { id: randomUUID(), ...fields, ghn_address: '', created_at: now, updated_at: now }
-      await this.store.insert('customers', [customer])
-      snap.customers.push(customer)
-      return customer
-    }
-    // Ô để trống không xóa thông tin cũ (người nhập có thể chưa bấm "dùng thông tin khách cũ").
-    const merged: Customer = {
-      ...existing,
-      name: fields.name || existing.name,
-      facebook_url: fields.facebook_url || existing.facebook_url,
-      address: fields.address || existing.address,
-    }
-    if (
-      merged.name === existing.name &&
-      merged.facebook_url === existing.facebook_url &&
-      merged.address === existing.address
-    ) {
-      return existing
-    }
-    merged.updated_at = now
-    await this.store.update('customers', merged)
-    return merged
+  private upsertCustomer(snap: Snapshot, input: CustomerInput, now: string): Promise<Customer> {
+    return upsertCustomer(this.store, snap, input, now)
   }
+}
+
+/** Tìm khách theo SĐT đã chuẩn hóa; có thì cập nhật thông tin mới, chưa có thì tạo. Gọi trong writeLock. */
+export async function upsertCustomer(store: DataStore, snap: Snapshot, input: CustomerInput, now: string): Promise<Customer> {
+  const phone = normalizePhone(input.phone)
+  const fields = {
+    name: input.name.trim(),
+    phone,
+    facebook_url: normalizeUrl(input.facebook_url),
+    address: input.address.trim(),
+  }
+  const existing = snap.customers.find((c) => c.phone === phone)
+  if (!existing) {
+    const customer: Customer = { id: randomUUID(), ...fields, ghn_address: '', created_at: now, updated_at: now }
+    await store.insert('customers', [customer])
+    snap.customers.push(customer)
+    return customer
+  }
+  // Ô để trống không xóa thông tin cũ (người nhập có thể chưa bấm "dùng thông tin khách cũ").
+  const merged: Customer = {
+    ...existing,
+    name: fields.name || existing.name,
+    facebook_url: fields.facebook_url || existing.facebook_url,
+    address: fields.address || existing.address,
+  }
+  if (
+    merged.name === existing.name &&
+    merged.facebook_url === existing.facebook_url &&
+    merged.address === existing.address
+  ) {
+    return existing
+  }
+  merged.updated_at = now
+  await store.update('customers', merged)
+  return merged
 }
 
 function assertFresh(actual: string, expected: string | undefined, what: string) {

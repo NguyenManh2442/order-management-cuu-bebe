@@ -9,6 +9,7 @@ import {
   isActiveShipment,
   SHIPPABLE_STATUSES,
 } from '@shared/ghn'
+import { WHOLESALE_SOURCE } from '@shared/constants'
 import type { Order } from '@shared/types'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -38,6 +39,8 @@ export function GhnStatusBadge({ status, className }: { status: string; classNam
  * (chưa thiết lập GHN thì trang tạo đơn hiện form thiết lập trước).
  */
 export function GhnListAction({ order, compact, className }: { order: Order; compact?: boolean; className?: string }) {
+  // Đơn khách sỉ không gửi GHN.
+  if (order.source === WHOLESALE_SOURCE) return null
   if (isActiveShipment(order) || !SHIPPABLE_STATUSES.includes(order.status)) {
     return <GhnInline order={order} stacked={compact} className={className} />
   }

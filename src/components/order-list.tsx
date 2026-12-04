@@ -1,11 +1,12 @@
-import { Boxes, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Printer } from 'lucide-react'
+import { Boxes, CalendarDays, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Printer, Store } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { OrderView } from '@shared/types'
+import { WHOLESALE_SOURCE } from '@shared/constants'
 import { isActiveShipment } from '@shared/ghn'
 import { OPEN_ORDER_STATUSES, amountDue } from '@shared/stats'
 import { Button } from '@/components/ui/button'
-import { cn, formatDateTime, formatNumber, formatVND } from '@/lib/utils'
+import { cn, formatDate, formatDateTime, formatNumber, formatVND } from '@/lib/utils'
 import { SelectCheckbox, type OrderSelection } from './bulk-actions'
 import { FacebookLink, PhoneLink } from './contact-links'
 import { CustomerRiskBadge } from './customer-risk'
@@ -33,6 +34,39 @@ function ItemsText({ order }: { order: OrderView }) {
       <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
         Tổng SL: <b className="text-foreground">{formatNumber(total)}</b>
       </span>
+    </span>
+  )
+}
+
+/** "2026-12-10" → "10/12" (năm nay) hoặc "10/12/2027". */
+export function shortDay(ymd: string): string {
+  if (!ymd) return ''
+  const sameYear = ymd.slice(0, 4) === String(new Date().getFullYear())
+  return sameYear ? `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}` : formatDate(`${ymd}T00:00:00`)
+}
+
+/** Đơn khách sỉ tự đặt (kèm mã lần đặt) + ngày khách muốn nhận hàng. */
+export function OrderSourceTags({ order, className }: { order: OrderView; className?: string }) {
+  const wholesale = order.source === WHOLESALE_SOURCE
+  if (!wholesale && !order.desired_date) return null
+  return (
+    <span className={cn('flex flex-wrap items-center gap-1 text-xs', className)}>
+      {wholesale && (
+        <span
+          className="inline-flex items-center gap-1 rounded-md border border-fuchsia-200 bg-fuchsia-50 px-1.5 py-0.5 font-medium text-fuchsia-800"
+          title="Khách sỉ tự đặt qua link — không gửi GHN"
+        >
+          <Store className="size-3" /> Sỉ <span className="font-mono font-normal">{order.request_code}</span>
+        </span>
+      )}
+      {order.desired_date && (
+        <span
+          className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 font-medium text-rose-800"
+          title="Ngày khách muốn nhận hàng"
+        >
+          <CalendarDays className="size-3" /> Nhận {shortDay(order.desired_date)}
+        </span>
+      )}
     </span>
   )
 }
@@ -141,6 +175,7 @@ function OrderCard({
         <p className="mt-1 line-clamp-1 text-sm text-muted-foreground">{order.customer.address}</p>
       )}
       {showGroup && <p className="mt-1 truncate text-xs text-muted-foreground">Nhóm: {order.group_name}</p>}
+      <OrderSourceTags order={order} className="mt-1.5" />
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <GhnListAction order={order} />
         <BatchPrintTags order={order} hideBatch={hideBatch} />
@@ -215,6 +250,7 @@ function OrderTable({
                 </Link>
                 <div className="text-xs text-muted-foreground">{formatDateTime(o.created_at)}</div>
                 {showGroup && <div className="max-w-36 truncate text-xs text-muted-foreground">{o.group_name}</div>}
+                <OrderSourceTags order={o} className="mt-1" />
               </td>
               <td className="max-w-56">
                 <div className="flex min-w-0 items-center gap-1.5">

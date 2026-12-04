@@ -2,13 +2,14 @@ import { Ban, MapPin, Pencil, Phone, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
+import { WHOLESALE_SOURCE } from '@shared/constants'
 import { codMismatch } from '@shared/ghn'
 import { OPEN_ORDER_STATUSES, amountDueNow } from '@shared/stats'
 import { FacebookLink } from '@/components/contact-links'
 import { CustomerRiskBanner } from '@/components/customer-risk'
 import { GhnShipmentCard } from '@/components/ghn-shipment'
 import { MessageCustomerButton } from '@/components/message-customer'
-import { BatchPrintTags } from '@/components/order-list'
+import { BatchPrintTags, OrderSourceTags } from '@/components/order-list'
 import { PageHeader } from '@/components/page-header'
 import { PublicLinkCard } from '@/components/public-link'
 import { sizeTone } from '@/components/stats'
@@ -168,6 +169,12 @@ export function OrderDetailPage() {
             </CardContent>
           </Card>
 
+          <OrderSourceTags order={order} className="text-sm" />
+          {order.source === WHOLESALE_SOURCE && (
+            <p className="rounded-lg border border-fuchsia-200 bg-fuchsia-50 px-3 py-2 text-sm text-fuchsia-900">
+              Đơn khách sỉ tự đặt qua link (lần đặt <b className="font-mono">{order.request_code}</b>). Khách sửa / hủy được tới khi đơn được xác nhận; không gửi qua GHN.
+            </p>
+          )}
           {codMismatch(order) && (
             <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
               <b>Thu hộ trên GHN ({formatVND(order.ghn_cod_amount)}) khác số còn phải thu ({formatVND(amountDueNow(order))}).</b>{' '}
@@ -175,7 +182,7 @@ export function OrderDetailPage() {
             </div>
           )}
           <BatchPrintTags order={order} className="-mb-1" />
-          <GhnShipmentCard order={order} />
+          {order.source !== WHOLESALE_SOURCE && <GhnShipmentCard order={order} />}
           <PublicLinkCard order={order} />
 
           <div className="grid gap-2 text-xs text-muted-foreground">

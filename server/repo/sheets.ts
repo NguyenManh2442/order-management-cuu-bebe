@@ -1,10 +1,10 @@
 import { auth as googleAuth, sheets as googleSheets, type sheets_v4 } from '@googleapis/sheets'
-import { BATCH_STATUSES, COST_BASES, COST_CATEGORIES, EXPENSE_CATEGORIES, GROUP_STATUSES, ORDER_STATUSES } from '../../shared/constants'
+import { BATCH_STATUSES, COST_BASES, COST_CATEGORIES, EXPENSE_CATEGORIES, GROUP_STATUSES, ORDER_STATUSES, WHOLESALE_STATUSES } from '../../shared/constants'
 import { normalizePhone } from '../../shared/phone'
 import { AppError } from '../errors'
 import type { DataStore, RowOf, Snapshot, TableName } from './types'
 
-type Kind = 'text' | 'int' | 'num' | 'phone' | 'orderStatus' | 'groupStatus' | 'costCategory' | 'costBasis' | 'expenseCategory' | 'batchStatus'
+type Kind = 'text' | 'int' | 'num' | 'phone' | 'orderStatus' | 'groupStatus' | 'costCategory' | 'costBasis' | 'expenseCategory' | 'batchStatus' | 'wholesaleStatus'
 interface TableDef {
   sheet: string
   columns: Record<string, Kind>
@@ -45,9 +45,9 @@ export const SHEET_DEFS: Record<TableName, TableDef> = {
       status: 'orderStatus', note: 'text', ghn_order_code: 'text', ghn_client_code: 'text', ghn_status: 'text',
       ghn_status_at: 'text', ghn_fee: 'int', ghn_cod_amount: 'int', ghn_expected_delivery: 'text', ghn_to_address: 'text',
       ghn_draft: 'text', paid_amount: 'int', public_token: 'text', delivered_at: 'text', batch_id: 'text', printed_at: 'text',
-      created_at: 'text', updated_at: 'text',
+      source: 'text', request_code: 'text', desired_date: 'text', created_at: 'text', updated_at: 'text',
     },
-    optional: ['paid_amount', 'public_token', 'batch_id'],
+    optional: ['paid_amount', 'public_token', 'batch_id', 'source', 'request_code', 'desired_date'],
     softOptional: ['delivered_at', 'printed_at'],
   },
   costs: {
@@ -69,6 +69,15 @@ export const SHEET_DEFS: Record<TableName, TableDef> = {
       id: 'text', date: 'text', category: 'expenseCategory', name: 'text', amount: 'int', note: 'text',
       created_at: 'text', updated_at: 'text',
     },
+    optionalSheet: true,
+  },
+  wholesale: {
+    sheet: 'WholesaleAccounts',
+    columns: {
+      id: 'text', customer_id: 'text', token: 'text', pin_hash: 'text', pin_enc: 'text', prices_json: 'text', status: 'wholesaleStatus',
+      session_version: 'int', note: 'text', created_at: 'text', updated_at: 'text',
+    },
+    optional: ['pin_enc'],
     optionalSheet: true,
   },
   items: {
@@ -96,6 +105,8 @@ function decode(kind: Kind, v: unknown): string | number {
     }
     case 'costCategory':
       return (COST_CATEGORIES as readonly unknown[]).includes(v) ? (v as string) : 'other'
+    case 'wholesaleStatus':
+      return (WHOLESALE_STATUSES as readonly unknown[]).includes(v) ? (v as string) : 'locked'
     case 'batchStatus':
       return (BATCH_STATUSES as readonly unknown[]).includes(v) ? (v as string) : 'open'
     case 'expenseCategory':

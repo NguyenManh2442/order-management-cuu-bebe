@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { BATCH_STATUSES, COST_BASES, COST_CATEGORIES, EXPENSE_CATEGORIES, GROUP_STATUSES, MAX_ITEMS_PER_ORDER, ORDER_STATUSES } from './constants'
+import { BATCH_STATUSES, COST_BASES, COST_CATEGORIES, EXPENSE_CATEGORIES, GROUP_STATUSES, MAX_ITEMS_PER_ORDER, ORDER_STATUSES, WHOLESALE_STATUSES } from './constants'
 import { GHN_REQUIRED_NOTES, MAX_BUNDLE_ORDERS } from './ghn'
 import { isValidPhone, isValidUrl } from './phone'
 
@@ -19,6 +19,12 @@ export const customerInputSchema = z.object({
   facebook_url: z.string().trim().max(500).refine(isValidUrl, 'Link không hợp lệ'),
   address: z.string().trim().max(500, 'Tối đa 500 ký tự'),
 })
+
+/** '' hoặc YYYY-MM-DD. */
+const optionalDate = z
+  .string()
+  .trim()
+  .refine((v) => v === '' || (/^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v))), 'Ngày không hợp lệ')
 
 export const orderItemInputSchema = z.object({
   size: z.string().trim().min(1, 'Chọn size').max(20, 'Tối đa 20 ký tự'),
@@ -45,6 +51,8 @@ export const orderInputSchema = z
      * thì server giữ nguyên giá trị đang lưu.
      */
     paid_amount: money.optional(),
+    /** Ngày khách muốn nhận hàng. Không gửi (giao diện bản cũ) thì giữ nguyên giá trị đang lưu. */
+    desired_date: optionalDate.optional(),
     /** Thời điểm cập nhật mà client đã đọc — để phát hiện người khác sửa trước. */
     expected_updated_at: z.string().optional(),
   })
@@ -272,3 +280,54 @@ export type LoginInput = z.infer<typeof loginInputSchema>
 export type GhnShipmentInput = z.infer<typeof ghnShipmentInputSchema>
 export type GhnDraft = z.infer<typeof ghnDraftSchema>
 export type GhnSettingsInput = z.infer<typeof ghnSettingsInputSchema>
+
+// ---------- Khách sỉ ----------
+
+export const PIN_RE = /^\d{4,8}$/
+
+export const wholesaleAccountInputSchema = z.object({
+  customer: customerInputSchema,
+  /** Các nhóm khách được đặt, mỗi nhóm một giá riêng của khách. */
+  prices: z
+    .array(z.object({ group_id: z.string().min(1).max(100), price: money.min(1, 'Nhập giá sỉ') }))
+    .min(1, 'Chọn ít nhất 1 nhóm cho khách đặt')
+    .max(200)
+    .refine((list) => new Set(list.map((p) => p.group_id)).size === list.length, 'Nhóm bị trùng'),
+  status: z.enum(WHOLESALE_STATUSES),
+  note: z.string().trim().max(500, 'Tối đa 500 ký tự'),
+  expected_updated_at: z.string().optional(),
+})
+
+/** Đổi PIN: để trống thì app tự sinh 6 số. */
+export const wholesalePinInputSchema = z.object({
+  pin: z.string().trim().refine((v) => v === '' || PIN_RE.test(v), 'PIN gồm 4–8 chữ số').optional(),
+})
+
+export const wholesaleBulkStatusInputSchema = z.object({ status: z.enum(['open', 'closed']) })
+
+export const wholesaleLoginInputSchema = z.object({ pin: z.string().trim().min(1, 'Nhập mã PIN').max(20) })
+
+const sizeQuantity = z
+  .number({ invalid_type_error: 'Nhập số lượng' })
+  .int('Số lượng phải là số nguyên')
+  .min(0, 'Không được âm')
+  .max(10_000, 'Tối đa 10.000')
+
+export const wholesaleRequestInputSchema = z.object({
+  lines: z
+    .array(
+      z.object({
+        group_id: z.string().min(1).max(100),
+        sizes: z.array(z.object({ size: z.string().trim().min(1).max(20), quantity: sizeQuantity })).max(MAX_ITEMS_PER_ORDER),
+      }),
+    )
+    // Mỗi đơn sỉ một mẫu (nhóm sản phẩm); đặt mẫu khác thì gửi đơn khác.
+    .max(1, 'Mỗi đơn chỉ chọn một mẫu'),
+  desired_date: optionalDate,
+  note: z.string().trim().max(1000, 'Tối đa 1000 ký tự'),
+  /** Khi sửa: updated_at của lần đặt mà khách đang xem. */
+  expected_updated_at: z.string().optional(),
+})
+
+export type WholesaleAccountInput = z.infer<typeof wholesaleAccountInputSchema>
+export type WholesaleRequestInput = z.infer<typeof wholesaleRequestInputSchema>

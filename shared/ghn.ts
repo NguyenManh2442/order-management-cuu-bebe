@@ -1,4 +1,4 @@
-import type { OrderStatus } from './constants'
+import { WHOLESALE_SOURCE, type OrderStatus } from './constants'
 import { OPEN_ORDER_STATUSES, amountDue } from './stats'
 import type { Order } from './types'
 
@@ -55,12 +55,18 @@ export const MAX_BUNDLE_ORDERS = 10
  * Đơn khác của cùng khách có thể gửi chung một vận đơn với đơn này:
  * còn ở giai đoạn chuẩn bị hàng và chưa có vận đơn đang hiệu lực.
  */
-export function bundleCandidates<T extends Pick<Order, 'id' | 'customer_id' | 'status' | 'ghn_order_code' | 'ghn_status'>>(
+export function bundleCandidates<T extends Pick<Order, 'id' | 'customer_id' | 'status' | 'ghn_order_code' | 'ghn_status' | 'source'>>(
   order: Pick<Order, 'id' | 'customer_id'>,
   orders: T[],
 ): T[] {
+  // Đơn khách sỉ không gửi GHN nên không gộp chung gói.
   return orders.filter(
-    (o) => o.id !== order.id && o.customer_id === order.customer_id && SHIPPABLE_STATUSES.includes(o.status) && !isActiveShipment(o),
+    (o) =>
+      o.id !== order.id &&
+      o.customer_id === order.customer_id &&
+      SHIPPABLE_STATUSES.includes(o.status) &&
+      !isActiveShipment(o) &&
+      o.source !== WHOLESALE_SOURCE,
   )
 }
 
